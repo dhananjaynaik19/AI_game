@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Head from "next/head";
 
 const s = {
@@ -115,13 +115,17 @@ export default function Vote() {
   const [submitted, setSubmitted] = useState(false);
   const [submittedRound, setSubmittedRound] = useState(null);
 
+  const latestVersion = useRef(0);
+
   useEffect(() => {
     const poll = () =>
-      fetch("/api/session")
+      fetch("/api/session", { cache: "no-store" })
         .then((r) => r.json())
         .then((data) => {
+          if (!data || !data.stateVersion) return;
+          if (data.stateVersion < latestVersion.current) return; // ignore stale
+          latestVersion.current = data.stateVersion;
           setState(data);
-          // If a new round started, reset submission
           if (submittedRound !== null && data.roundNumber !== submittedRound) {
             setSubmitted(false);
             setSubmittedRound(null);

@@ -8,12 +8,22 @@ export default function Host() {
   const [openingInput, setOpeningInput] = useState("");
   const [editingOpening, setEditingOpening] = useState(false);
   const pollRef = useRef(null);
+  const latestVersion = useRef(0); // track freshest stateVersion seen
+
+  // Only update state if the incoming data is newer than what we have
+  function applyIfFresh(data) {
+    if (!data || !data.stateVersion) return;
+    if (data.stateVersion >= latestVersion.current) {
+      latestVersion.current = data.stateVersion;
+      setState(data);
+    }
+  }
 
   useEffect(() => {
     const poll = () =>
-      fetch("/api/session")
+      fetch("/api/session", { cache: "no-store" })
         .then((r) => r.json())
-        .then(setState)
+        .then(applyIfFresh)
         .catch(() => {});
     poll();
     pollRef.current = setInterval(poll, 1000);
@@ -29,35 +39,34 @@ export default function Host() {
     });
     const data = await r.json();
     setPending(false);
+    applyIfFresh(data);
     return data;
   }
 
   async function handleLock() {
     const data = await api({ action: "lock" });
     setWinner(data.winner);
-    setState((s) => ({ ...s, roundOpen: false }));
   }
 
   async function handleAdvance() {
     if (!winner) return;
     await api({ action: "advance", winningWord: winner });
     setWinner(null);
-    fetch("/api/session").then((r) => r.json()).then(setState);
   }
 
   async function handleReset() {
+    latestVersion.current = 0;
     await api({ action: "reset" });
     setWinner(null);
-    fetch("/api/session").then((r) => r.json()).then(setState);
   }
 
   async function handleSetOpening() {
     const w = openingInput.trim();
     if (!w) return;
+    latestVersion.current = 0;
     await api({ action: "setOpening", word: w });
     setEditingOpening(false);
     setOpeningInput("");
-    fetch("/api/session").then((r) => r.json()).then(setState);
   }
 
   const votes = state?.votes || {};
